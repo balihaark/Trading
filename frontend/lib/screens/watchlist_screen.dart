@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/app_theme.dart';
 
 import '../providers/portfolio_provider.dart';
+import '../providers/candle_provider.dart';
 import 'main_screen.dart';
 import 'stock_detail_screen.dart';
 import 'widgets/theme_toggle.dart';
@@ -15,6 +16,8 @@ class WatchlistScreen extends ConsumerWidget {
     final watchlist = ref.watch(watchlistProvider);
     final ws = ref.watch(websocketProvider);
     final marketData = ws.ticks;
+    final snapshotList = ref.watch(marketSnapshotProvider).value ?? [];
+    final snapshotMap = { for (var item in snapshotList) item['symbol'] as String: item };
     final appColors = context.appColors;
     final cs = Theme.of(context).colorScheme;
 
@@ -42,11 +45,38 @@ class WatchlistScreen extends ConsumerWidget {
                 final tick = marketData[symbol];
 
                 if (tick == null) {
-                  return ListTile(
-                    title: Text(symbol, style: TextStyle(color: cs.onSurface)),
-                    subtitle: Text('Waiting for data...', style: TextStyle(color: appColors.textMuted)),
+                  final snapItem = snapshotMap[symbol];
+                  if (snapItem == null) {
+                    return ListTile(
+                      title: Text(symbol, style: TextStyle(color: cs.onSurface)),
+                      subtitle: Text('Waiting for data...', style: TextStyle(color: appColors.textMuted)),
+                    );
+                  }
+                  
+                  final ltp = double.tryParse(snapItem['ltp']?.toString() ?? '0') ?? 0.0;
+                  
+                  return Card(
+                    margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      title: Text(symbol, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: cs.onSurface)),
+                      subtitle: const Text('LAST SNAPSHOT', style: TextStyle(fontSize: 9, color: Colors.orange, fontWeight: FontWeight.bold)),
+                      trailing: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text('₹${ltp.toStringAsFixed(2)}',
+                              style: TextStyle(color: cs.onSurface, fontWeight: FontWeight.bold, fontSize: 18)),
+                        ],
+                      ),
+                      onTap: () {
+                        Navigator.push(context,
+                            MaterialPageRoute(builder: (_) => StockDetailScreen(symbol: symbol, initialPrice: ltp)));
+                      },
+                    ),
                   );
                 }
+
 
                 final isPositive = (tick.change ?? 0.0) >= 0;
                 final color = isPositive ? appColors.profit : appColors.loss;
